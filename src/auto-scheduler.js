@@ -117,7 +117,7 @@ async function runAutoScheduler(context) {
     const opponentPrefixes = [];
     if (opponentTeam?.displayName) {
       const words = opponentTeam.displayName.toLowerCase().trim().split(/\s+/);
-      for (let len = 2; len < words.length; len++) {
+      for (let len = 1; len <= words.length; len++) {
         opponentPrefixes.push(words.slice(0, len).join(' '));
       }
     }
@@ -135,7 +135,7 @@ async function runAutoScheduler(context) {
                        : null;
       if (opFromName) {
         const words = opFromName.split(/\s+/);
-        for (let len = 2; len <= words.length; len++) {
+        for (let len = 1; len <= words.length; len++) {
           gameNamePrefixes.push(words.slice(0, len).join(' '));
         }
       }
