@@ -73,6 +73,7 @@ async function runAutoScheduler(context) {
     return;
   }
 
+  const scheduledUrls = new Set();
   for (const ev of matches) {
     const gameName = ev.name;
 
@@ -143,13 +144,37 @@ async function runAutoScheduler(context) {
 
     const opponentNames = [...new Set([...opponentBaseNames, ...opponentPrefixes, ...gameNamePrefixes])];
 
-    let matching = channels.filter(ch => {
-      const name = ch.searchName || (ch.name || '').toLowerCase();
-      const hasSearch = name.includes(search);
-      const hasOpponent = opponentNames.length === 0 || opponentNames.some(n => name.includes(n));
-      if (!hasSearch || !hasOpponent) return false;
-      return true;
-    });
+    // Check if this game is broadcast on ESPN+ (from ESPN API broadcast info)
+    const broadcastNames = ev.competitions?.[0]?.broadcasts?.flatMap(b => b.names || []) || [];
+    const isESPNPlus = broadcastNames.some(n => n.toLowerCase().includes('espn+'));
+
+    let matching;
+    if (isESPNPlus) {
+      // First try: ESPN channels only
+      const espnChannels = channels.filter(ch => {
+        const name = (ch.searchName || ch.name || '').toLowerCase();
+        const group = (ch.group || '').toLowerCase();
+        return name.includes('espn') || group.includes('espn');
+      });
+      if (espnChannels.length > 0) {
+        matching = espnChannels.filter(ch => {
+          const name = ch.searchName || (ch.name || '').toLowerCase();
+          const hasSearch = name.includes(search);
+          const hasOpponent = opponentNames.length === 0 || opponentNames.some(n => name.includes(n));
+          return hasSearch && hasOpponent;
+        });
+      }
+    }
+
+    // Fall back to team-name matching if no ESPN channels found
+    if (!matching || matching.length === 0) {
+      matching = channels.filter(ch => {
+        const name = ch.searchName || (ch.name || '').toLowerCase();
+        const hasSearch = name.includes(search);
+        const hasOpponent = opponentNames.length === 0 || opponentNames.some(n => name.includes(n));
+        return hasSearch && hasOpponent;
+      });
+    }
 
     if (matching.length > 1) {
       const byOpponent = matching.filter(ch => {
@@ -157,13 +182,6 @@ async function runAutoScheduler(context) {
         return opponentNames.some(n => name.includes(n));
       });
       if (byOpponent.length > 0) matching = byOpponent;
-      
-      // Filter by time to distinguish doubleheaders (same teams, different times)
-       if (matching.length > 1) {
-         matching = matching.filter(ch => 
-           (ch.searchName || (ch.name || '').toLowerCase()).includes(timePattern.toLowerCase())
-         );
-       }
     }
 
     if (matching.length === 0) {
@@ -171,15 +189,18 @@ async function runAutoScheduler(context) {
       continue;
     }
 
-    const ch = matching[0];
-
     const schedRunAt = runAt;
 
-    const isDuplicate = schedules.some(s =>
-      s.url === ch.url && s.runAt && s.runAt.startsWith(`${yyyy}-${mm}-${dd}`)
-    );
-    if (isDuplicate) {
-      logAutoActivity('info', `${gameName} already scheduled — skipping`);
+    // Find first available channel not already claimed this run
+    const ch = matching.find(c => !scheduledUrls.has(c.url)) ?? matching[0];
+   if (scheduledUrls.has(ch.url)) {
+      logAutoActivity('info', `${gameName} already scheduled — skipping duplicate`);
+      continue;
+    }
+
+    // Check if this channel is already scheduled in the DB
+    if (schedules.some(s => s.url === ch.url)) {
+      logAutoActivity('info', `${gameName} already scheduled — skipping duplicate`);
       continue;
     }
 
@@ -196,6 +217,7 @@ async function runAutoScheduler(context) {
       lastRun:       null
     };
     schedules.push(s);
+    scheduledUrls.add(ch.url);
     saveSchedules();
     registerSchedule(s);
     const h24 = parseInt(hh, 10);

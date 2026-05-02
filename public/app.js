@@ -217,7 +217,7 @@ function renderSchedules() {
   wrap.innerHTML = '<div class="item-list" id="sched-list"></div>';
   const list = document.getElementById('sched-list');
   const frag = document.createDocumentFragment();
-  [...schedules].reverse().forEach(s => frag.appendChild(makeSchedItem(s)));
+  [...schedules].sort((a, b) => a.runAt.localeCompare(b.runAt)).forEach(s => frag.appendChild(makeSchedItem(s)));
   list.appendChild(frag);
 }
 
