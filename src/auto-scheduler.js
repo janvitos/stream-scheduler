@@ -1,5 +1,19 @@
 const { v4: uuidv4 } = require('uuid');
 
+const GAME_DURATION_MIN = 150; // ~2.5 hours for a typical game
+
+function hasTimeConflict(existingSchedules, url, newRunAt, startOffset) {
+  const newStart = new Date(newRunAt);
+  const newEnd = new Date(newStart.getTime() + (startOffset + GAME_DURATION_MIN) * 60 * 1000);
+  for (const s of existingSchedules) {
+    if (s.url !== url) continue;
+    const existingStart = new Date(s.runAt);
+    const existingEnd = new Date(existingStart.getTime() + (startOffset + GAME_DURATION_MIN) * 60 * 1000);
+    if (newStart < existingEnd && newEnd > existingStart) return true;
+  }
+  return false;
+}
+
 async function runAutoScheduler(context) {
   const {
     autoScheduler,
@@ -191,8 +205,11 @@ async function runAutoScheduler(context) {
 
     const schedRunAt = runAt;
 
-    // Find first available channel not already claimed this run
-    const ch = matching.find(c => !scheduledUrls.has(c.url)) ?? matching[0];
+    // Find first available channel not already claimed this run and not time-conflicted
+    const ch = matching.find(c =>
+      !scheduledUrls.has(c.url) &&
+      !hasTimeConflict(schedules, c.url, schedRunAt, startOffset)
+    ) ?? matching[0];
    if (scheduledUrls.has(ch.url)) {
       logAutoActivity('info', `${gameName} already scheduled — skipping duplicate`);
       continue;
