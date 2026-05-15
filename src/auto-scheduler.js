@@ -98,6 +98,7 @@ async function runAutoScheduler(context) {
     const gameHh  = String(gameEt.getHours()).padStart(2, '0');
     const gameMin = String(gameEt.getMinutes()).padStart(2, '0');
     const timePattern = `${gameHh}:${gameMin}`;
+    const eventTime = `${yyyy}-${mm}-${dd}T${timePattern}`;
     
     // Add offset for scheduling
     gameEt.setMinutes(gameEt.getMinutes() + startOffset);
@@ -196,6 +197,14 @@ async function runAutoScheduler(context) {
         return opponentNames.some(n => name.includes(n));
       });
       if (byOpponent.length > 0) matching = byOpponent;
+    }
+
+    const timedMatching = matching.filter(ch => ch.eventTime === eventTime);
+    if (timedMatching.length > 0) {
+      matching = timedMatching;
+    } else if (matching.some(ch => ch.eventTime)) {
+      logAutoActivity('warn', `Found ${gameName} but no M3U channel matched ${timePattern} on ${friendlyDate}`);
+      continue;
     }
 
     if (matching.length === 0) {
