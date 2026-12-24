@@ -17,8 +17,8 @@ There is no build step, bundler or framework.
 
 ## Things to know
 
-- Production runs on Windows as the NSSM service `StreamSched`. FFmpeg pushes to SRS over RTMP (`srsUrl`); viewers watch HLS over HTTPS through nginx (`srsWatchUrl`).
+- Not deployed anywhere right now; it will run on a Linux home server. The restart route in `server.js` still uses Windows commands (`cmd.exe`, `nssm`) and must be replaced before then. FFmpeg pushes to SRS over RTMP (`srsUrl`); viewers watch HLS over HTTPS through nginx (`srsWatchUrl`).
 - FFmpeg arguments live in `spawnRelay()` in `src/relay-engine.js`. Keep `-re`: the sources arrive in bursts, and without it SRS produces irregular HLS segments and the player stalls.
 - FFmpeg is spawned detached on purpose, so streams survive a service stop or crash. At startup, relays still running are killed and relaunched on purpose, to get a process handle that detects crashes.
 - Replacing an occupied slot pauses after the kill so SRS can release the RTMP slot. Keep that pause.
-- Logs default to `logs/` inside the app folder because the service account (LocalSystem) can't reach user folders.
+- Logs default to `logs/` inside the app folder; `ffmpegLogPath` in the settings changes that.
