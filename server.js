@@ -158,7 +158,7 @@ app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'log
 const SERVER_BOOT_ID = Date.now().toString();
 app.get('/api/ping', (req, res) => res.json({ ok: true, bootId: SERVER_BOOT_ID }));
 
-app.post('/api/system/restart', (req, res) => {
+app.post('/api/system/restart', requireAuth, (req, res) => {
   res.json({ ok: true });
   // Use a detached cmd process with a delay so it survives Node being killed
   setTimeout(() => {
@@ -170,7 +170,7 @@ app.post('/api/system/restart', (req, res) => {
 
 // ── Image proxy (fixes mixed content on HTTPS) ────────────────────────────────
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB
-app.get('/api/proxy-image', async (req, res) => {
+app.get('/api/proxy-image', requireAuth, async (req, res) => {
   const url = req.query.url;
   if (!url) return res.status(400).end();
   if (!/^https?:\/\//i.test(url)) return res.status(400).end();
@@ -213,7 +213,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/auth/change-password', async (req, res) => {
+app.post('/api/auth/change-password', requireAuth, async (req, res) => {
   const { password } = req.body;
   if (!password || password.length < 6)
     return res.status(400).json({ error: 'Password must be at least 6 characters' });
@@ -498,6 +498,7 @@ const parseM3U = require('./src/m3u-parser');
 
 // ─── Scheduler engine ─────────────────────────────────────────────────────────
 const cronJobs = new Map();
+const MAX_TIMEOUT_MS = 2 ** 31 - 1; // longer setTimeout delays fire immediately
 
 function registerSchedule(s) {
   if (!s.enabled) return;
@@ -508,12 +509,13 @@ function registerSchedule(s) {
     if (runTime > now) {
       const delay = runTime - now;
       const timer = setTimeout(() => {
+        if (delay > MAX_TIMEOUT_MS) return registerSchedule(s); // not due yet: wait again
         launchStream(s);
         // delete after firing — one-time schedules don't linger
         const idx = schedules.findIndex(x => x.id === s.id);
         if (idx !== -1) { schedules.splice(idx, 1); saveSchedules(); }
         cronJobs.delete(s.id);
-      }, delay);
+      }, delay > MAX_TIMEOUT_MS ? MAX_TIMEOUT_MS / 2 : delay);
       cronJobs.set(s.id, { type: 'timeout', handle: timer });
       const idx = schedules.findIndex(x => x.id === s.id);
       if (idx !== -1) { schedules[idx].nextRun = runTime.toISOString(); saveSchedules(); }

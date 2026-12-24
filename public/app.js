@@ -217,7 +217,9 @@ function renderSchedules() {
   wrap.innerHTML = '<div class="item-list" id="sched-list"></div>';
   const list = document.getElementById('sched-list');
   const frag = document.createDocumentFragment();
-  [...schedules].sort((a, b) => a.runAt.localeCompare(b.runAt)).forEach(s => frag.appendChild(makeSchedItem(s)));
+  // One-time schedules by date; recurring ones have no runAt and go last
+  const sortKey = s => s.runAt || '9999';
+  [...schedules].sort((a, b) => sortKey(a).localeCompare(sortKey(b))).forEach(s => frag.appendChild(makeSchedItem(s)));
   list.appendChild(frag);
 }
 

@@ -91,7 +91,8 @@ function createRelayEngine(context) {
 
     proc.on('exit', (code) => {
       serverLog(`[Relay:${slot}] FFmpeg exited, code: ${code}`);
-      const unexpected = relays.has(slot);
+      // The slot may already hold a newer relay; only react to our own process
+      const unexpected = relays.get(slot)?.proc === proc;
       const saved = unexpected ? { ...relays.get(slot), proc: undefined } : null;
 
       if (code === null) {
@@ -101,7 +102,7 @@ function createRelayEngine(context) {
       } else {
         logAutoActivity('error', `Relay ${slot} crashed (exit code ${code})`);
       }
-      if (relays.has(slot)) {
+      if (unexpected) {
         relays.delete(slot);
         saveRelays();
       }
@@ -123,7 +124,12 @@ function createRelayEngine(context) {
         rs.lastStartedAt = null;
         retryState.set(slot, rs);
         logAutoActivity('info', `Auto-restarting relay ${slot} in ${Math.round(delay / 1000)}s (attempt ${rs.count}/${RECONNECT_MAX_RETRIES})…`);
+        // Keep the slot occupied while waiting, so the relay can still be stopped or replaced
+        const waiting = { ...saved, pid: null, proc: null };
+        relays.set(slot, waiting);
+        saveRelays();
         setTimeout(() => {
+          if (relays.get(slot) !== waiting) return;
           const newProc = spawnRelay(slot, saved);
           if (newProc) {
             const startedAt = new Date().toISOString();
@@ -133,6 +139,9 @@ function createRelayEngine(context) {
             saveRelays();
             logAutoActivity('info', `Relay ${slot} auto-restarted (attempt ${rs.count})`);
           } else {
+            relays.delete(slot);
+            retryState.delete(slot);
+            saveRelays();
             logAutoActivity('error', `Relay ${slot} failed to auto-restart`);
           }
         }, delay);
@@ -147,6 +156,12 @@ function createRelayEngine(context) {
     if (!relay) return false;
     const pid = relay.pid;
     const proc = relay.proc;
+    if (!pid && !proc) { // waiting to auto-restart: nothing is running
+      relays.delete(slot);
+      retryState.delete(slot);
+      saveRelays();
+      return true;
+    }
     if (proc && proc.stdin && proc.stdin.writable) {
       try { proc.stdin.write('q'); } catch {}
     } else if (pid) {
